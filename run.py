@@ -6,6 +6,7 @@ python run.py --profile stability    # long, slow, steady growth
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 import random
 
@@ -27,6 +28,7 @@ from src.analysis import (
     get_snapshot_rankings,
     performance_summary,
     portfolio_backtest,
+    portfolio_weights,
     predict_probabilities,
     ranking_skill,
 )
@@ -43,7 +45,11 @@ def main() -> None:
     parser.add_argument("--lr", type=float, default=0.001, help="Learning rate")
     parser.add_argument("--seed", type=int, default=7, help="Random seed")
     parser.add_argument("--checkpoint-dir", type=Path, default=Path("checkpoints"), help="Where to save the trained model")
+    parser.add_argument("--require-ticker", action="append", default=[], help="Reserve a portfolio position for a ticker")
+    parser.add_argument("--forecast-date", type=pd.Timestamp, help="Weekly cache date for an unlabeled holdings list")
+    parser.add_argument("--report-dir", type=Path, help="Save metrics and holdings CSVs")
     args = parser.parse_args()
+    required = tuple(dict.fromkeys(ticker.strip().upper() for ticker in args.require_ticker))
 
     random.seed(args.seed)
     np.random.seed(args.seed)
@@ -129,6 +135,7 @@ def main() -> None:
             "feature_std": torch.from_numpy(std),
             "seed": args.seed,
             "train_cutoff": str(train_snapshots[-1].date.date()),
+            "required_tickers": list(required),
         },
         model_path,
     )
@@ -146,6 +153,7 @@ def main() -> None:
         cost_rate=0.001,
         prices=prices,
         independent_cohorts=True,
+        required_tickers=required,
         **portfolio,
     )
     eq_backtest = portfolio_backtest(
@@ -174,10 +182,50 @@ def main() -> None:
     print("=" * 60)
     latest_snapshot = test_snapshots[-1]
     latest_preds = test_predictions[-1]
-    rankings_df = get_snapshot_rankings(latest_snapshot, latest_preds, top_n=10)
+    if args.forecast_date is not None:
+        forecast = build_snapshots(
+            prices, volumes, benchmark_prices, optional_panels,
+            benchmark_ticker=args.benchmark, sectors=sectors, profile=profile,
+            forecast_date=args.forecast_date, **SNAPSHOT_CONFIG,
+        )
+        if not forecast:
+            raise ValueError("Forecast date has insufficient trailing history or eligible equities.")
+        latest_snapshot = forecast[0]
+        latest_preds = predict_probabilities(model, forecast, mean, std)[0]
+    if args.forecast_date is not None or required:
+        weights = portfolio_weights(
+            latest_snapshot.tickers, latest_preds, latest_snapshot.sectors,
+            required_tickers=required, **portfolio,
+        )
+        records = []
+        for rank, index in enumerate(np.argsort(-latest_preds, kind="stable"), start=1):
+            ticker = latest_snapshot.tickers[index]
+            if ticker in weights:
+                records.append({
+                    "ticker": ticker,
+                    "group": latest_snapshot.sectors[index],
+                    "weight": weights[ticker],
+                    "model_rank": rank,
+                    "model_score": float(latest_preds[index]),
+                    "required": ticker in required,
+                })
+        rankings_df = pd.DataFrame(records)
+    else:
+        rankings_df = get_snapshot_rankings(latest_snapshot, latest_preds, top_n=10)
     print(f"Snapshot Date: {latest_snapshot.date.strftime('%Y-%m-%d')} (Holding Horizon End: {latest_snapshot.target_end.strftime('%Y-%m-%d')})")
     print(rankings_df.to_string(index=False))
     print("=" * 60)
+    if args.report_dir:
+        args.report_dir.mkdir(parents=True, exist_ok=True)
+        summary_df.to_csv(args.report_dir / "results.csv", index=False)
+        rankings_df.to_csv(args.report_dir / "holdings.csv", index=False)
+        (args.report_dir / "evaluation.json").write_text(json.dumps({
+            "profile": profile,
+            "required_tickers": list(required),
+            "ranking_skill_before_portfolio_constraints": skill,
+            "holdings_snapshot": str(latest_snapshot.date.date()),
+            "test_windows": [(str(s.date.date()), str(s.target_end.date())) for s in test_snapshots],
+        }, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

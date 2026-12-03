@@ -1,0 +1,197 @@
+{
+  "candidate_source": "https://www.ishares.com/us/products/239726/ishares-core-s-p-500-etf/latest-holdings.csv",
+  "candidate_holdings_date": "Nov 27, 2026",
+  "candidate_count_after_excluding_original_universe": 469,
+  "selected_count": 100,
+  "selected_sector_counts": {
+    "Utilities": 18,
+    "Real Estate": 18,
+    "Financials": 17,
+    "Consumer Staples": 11,
+    "Health Care": 10,
+    "Industrials": 9,
+    "Consumer Discretionary": 5,
+    "Communication": 4,
+    "Information Technology": 4,
+    "Materials": 3,
+    "Energy": 1
+  },
+  "screen": {
+    "start": "2018-01-01",
+    "end": "2019-12-27",
+    "min_weeks": 100,
+    "minimum_median_weekly_adjusted_dollar_volume": 25000000,
+    "max_stocks_per_sector": 18,
+    "percentile_score_weights": {
+      "annualized_volatility": 0.4,
+      "max_drawdown": 0.35,
+      "positive_26_week_fraction": 0.25
+    }
+  },
+  "price_source": "Yahoo Finance weekly adjusted Close and volume",
+  "price_end_exclusive": "2026-11-03",
+  "screened_stability_profile": {
+    "description": "Long, slow growth: stocks likely to rise steadily with shallow drawdowns.",
+    "target": {
+      "type": "steady_growth",
+      "min_return": 0.05,
+      "max_volatility_quantile": 0.5,
+      "max_drawdown_quantile": 0.5
+    },
+    "features": {
+      "return_4w": {
+        "enabled": false,
+        "weight": 0.0
+      },
+      "return_12w": {
+        "enabled": true,
+        "weight": 0.5
+      },
+      "return_26w": {
+        "enabled": true,
+        "weight": 1.0
+      },
+      "return_52w": {
+        "enabled": true,
+        "weight": 1.5
+      },
+      "ma_10w_ratio": {
+        "enabled": false,
+        "weight": 0.0
+      },
+      "ma_40w_ratio": {
+        "enabled": true,
+        "weight": 1.5
+      },
+      "volatility_12w": {
+        "enabled": true,
+        "weight": 2.0
+      },
+      "volatility_52w": {
+        "enabled": true,
+        "weight": 3.0
+      },
+      "max_drawdown_52w": {
+        "enabled": true,
+        "weight": 3.0
+      },
+      "roe": {
+        "enabled": false,
+        "weight": 1.5
+      },
+      "debt_to_equity": {
+        "enabled": false,
+        "weight": 1.5
+      },
+      "revenue_growth": {
+        "enabled": false,
+        "weight": 0.5
+      },
+      "profit_margin": {
+        "enabled": false,
+        "weight": 2.0
+      }
+    },
+    "portfolio": {
+      "top_k": 20,
+      "max_position": 0.05,
+      "max_sector": 0.2
+    },
+    "name": "stability"
+  },
+  "snapshot_config": {
+    "horizon": 52,
+    "correlation_window": 104,
+    "edges_per_node": 7
+  },
+  "split_config": {
+    "train_fraction": 0.5,
+    "validation_fraction": 0.3
+  },
+  "model": {
+    "architecture": "StockGNN",
+    "seed": 7,
+    "hidden_size": 32,
+    "dropout": 0.2,
+    "max_epochs": 150,
+    "early_stopping_patience": 15,
+    "learning_rate": 0.001
+  },
+  "test_snapshot_and_outcome_dates": [
+    [
+      "2024-09-30",
+      "2025-09-29"
+    ],
+    [
+      "2024-10-28",
+      "2025-10-27"
+    ],
+    [
+      "2024-11-25",
+      "2025-11-24"
+    ],
+    [
+      "2024-12-30",
+      "2025-12-29"
+    ],
+    [
+      "2025-01-27",
+      "2026-01-26"
+    ],
+    [
+      "2025-02-24",
+      "2026-02-23"
+    ],
+    [
+      "2025-03-31",
+      "2026-03-30"
+    ],
+    [
+      "2025-04-28",
+      "2026-04-27"
+    ],
+    [
+      "2025-05-26",
+      "2026-05-25"
+    ],
+    [
+      "2025-06-30",
+      "2026-06-29"
+    ],
+    [
+      "2025-07-28",
+      "2026-07-27"
+    ],
+    [
+      "2025-08-25",
+      "2026-08-24"
+    ],
+    [
+      "2025-09-29",
+      "2026-09-28"
+    ],
+    [
+      "2025-10-27",
+      "2026-10-26"
+    ]
+  ],
+  "ranking": {
+    "stability": {
+      "mean_auc": 0.36707956163099625,
+      "precision_at_k": 0.17500000367207186,
+      "base_rate": 0.2650000000638621
+    },
+    "potential": {
+      "mean_auc": 0.5622221701897734,
+      "precision_at_k": 0.685714283159801,
+      "base_rate": 0.578883443559919
+    }
+  },
+  "reproduction": "Extract weekly_prices.tar.gz then run python run.py --profile stability --no-fundamentals --cache-dir prices --checkpoint-dir <new-dir>",
+  "limitations": [
+    "The fund's current membership and sector classifications were used retrospectively, so survivorship and classification bias remain.",
+    "The screen's metrics precede model snapshots and cached fundamentals are disabled for both profiles.",
+    "The potential comparison retains its original unscreened universe, so differences reflect both universe and profile.",
+    "Test cohorts overlap for 52 weeks. These are historical observations rather than a forward projection."
+  ]
+}

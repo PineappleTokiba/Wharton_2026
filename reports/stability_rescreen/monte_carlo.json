@@ -1,0 +1,64 @@
+{
+  "model": "Independent annual lognormal returns as in simulations/equity_monte_carlo.py",
+  "paths_per_scenario": 10000,
+  "seed": 7,
+  "potential_years": "2027\u20132031",
+  "stability_years": "2031\u20132033",
+  "equity_contributions": {
+    "2027": 5000,
+    "2028": 110000
+  },
+  "potential_inputs": {
+    "annual_return": 0.0975,
+    "annual_volatility": 0.15104635050208925
+  },
+  "facility_target": 100000,
+  "scenarios": {
+    "rescreened_stability_gcn": {
+      "stability_inputs": {
+        "annual_return": -0.0320082109213321,
+        "annual_volatility": 0.1384294941836026
+      },
+      "sample_mean_one_year_simple_return": -0.03170157827220844,
+      "sample_std_one_year_simple_return": 0.1383106164348336,
+      "stability_two_year_simple_return": {
+        "p05": -0.337344567026944,
+        "median": -0.08208565393530874,
+        "p95": 0.2812656500098177
+      },
+      "equity_value_2033": {
+        "p05": 80810.26859502359,
+        "median": 136158.7423077636,
+        "p95": 225478.9324651786
+      },
+      "paths_reaching_facility_target": 8432,
+      "facility_target_success_fraction": 0.8432
+    },
+    "prior_tech_proxy": {
+      "stability_inputs": {
+        "annual_return": 0.09,
+        "annual_volatility": 0.15
+      },
+      "sample_mean_one_year_simple_return": 0.09033300937998356,
+      "sample_std_one_year_simple_return": 0.14987640997128554,
+      "stability_two_year_simple_return": {
+        "p05": -0.14820970452191065,
+        "median": 0.16563302175916028,
+        "p95": 0.6069025322176608
+      },
+      "equity_value_2033": {
+        "p05": 103374.37434018737,
+        "median": 172855.40867925034,
+        "p95": 283558.7766337041
+      },
+      "paths_reaching_facility_target": 9597,
+      "facility_target_success_fraction": 0.9597
+    }
+  },
+  "limitations": [
+    "The stability GCN calibration uses results.csv for 14 overlapping held-out one-year cohorts.",
+    "The average realized annualized within-cohort volatility is used as the simulation's one-year return standard deviation.",
+    "The stability backtest uses adjusted prices and a retrospectively selected universe. No separate dividends or bond cash flows are added.",
+    "Inputs are fixed across draws. The percentiles describe the assumed scenario and omit uncertainty about the calibration."
+  ]
+}

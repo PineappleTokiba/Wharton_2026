@@ -1,0 +1,33 @@
+{
+  "model": "Independent annual lognormal returns, without separately modeled dividends or bond coupons",
+  "paths_per_scenario": 10000,
+  "seed": 7,
+  "initial_equity": 5000.0,
+  "second_year_equity": 110000.0,
+  "facility_target": 100000,
+  "potential_years": 4,
+  "stability_years": 2,
+  "scenarios": {
+    "baseline": {
+      "potential_inputs": {
+        "annual_return": 0.0975,
+        "annual_volatility": 0.15104635050208925
+      },
+      "stability_inputs": {
+        "annual_return": 0.029827185959135694,
+        "annual_volatility": 0.13584082518819468
+      },
+      "potential_cumulative_return_p05": -0.10934395063398457,
+      "stability_simulated_annual_return": 0.03012945274285779,
+      "stability_simulated_annual_volatility": 0.1357304303066191,
+      "stability_cumulative_return_p05": -0.22861386602289765,
+      "stability_cumulative_return_median": 0.04207670446147195,
+      "stability_cumulative_return_p95": 0.4177334029221622,
+      "facility_date_cumulative_return_p05": -0.1899438797218777,
+      "facility_date_equity_value_p05": 93156.45383198405,
+      "facility_date_equity_value_median": 154482.5416164805,
+      "facility_date_equity_value_p95": 251437.1875070069,
+      "facility_target_success_fraction": 0.9227
+    }
+  }
+}

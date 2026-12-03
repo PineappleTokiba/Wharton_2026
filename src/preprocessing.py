@@ -179,20 +179,24 @@ def build_snapshots(
     horizon: int = SNAPSHOT_CONFIG["horizon"],
     sectors: Optional[pd.DataFrame] = None,
     profile: Optional[dict] = None,
+    forecast_date: Optional[pd.Timestamp] = None,
 ) -> List[Snapshot]:
     """Build monthly graphs. `profile` selects features and target (default: DEFAULT_PROFILE).
 
     Features use data through the close before each rebalance; labels use later closes.
+    Providing forecast_date builds one unlabeled graph without consulting later prices.
     """
     profile = profile if profile is not None else get_profile()
     active_features = enabled_features(profile)
     feature_scale = feature_weights(profile)
     weekly_returns = prices.pct_change(fill_method=None)
-    benchmark_returns = benchmark_prices[benchmark_ticker].pct_change(fill_method=None)
     dates = prices.index
     
     # Create monthly snapshot cadence from weekly rows
     monthly_indices = pd.Series(np.arange(len(dates)), index=dates).groupby(dates.to_period("M")).last()
+    inference = forecast_date is not None
+    if inference:
+        monthly_indices = [dates.get_loc(pd.Timestamp(forecast_date))]
     snapshots: List[Snapshot] = []
     
     for raw_index in monthly_indices:
@@ -201,18 +205,23 @@ def build_snapshots(
         feature_index = index - 1
 
         # Ensure enough history for the correlation window and the forward horizon
-        if feature_index < correlation_window or end_index >= len(dates):
+        if feature_index < correlation_window or (not inference and end_index >= len(dates)):
             continue
             
-        snapshot_date, target_end = dates[index], dates[end_index]
+        snapshot_date = dates[index]
+        target_end = snapshot_date + pd.Timedelta(weeks=horizon) if inference else dates[end_index]
         benchmark_start = benchmark_prices[benchmark_ticker].iloc[index]
-        benchmark_end = benchmark_prices[benchmark_ticker].iloc[end_index]
-        if pd.isna(benchmark_start) or pd.isna(benchmark_end) or benchmark_start <= 0:
+        if pd.isna(benchmark_start) or benchmark_start <= 0:
             continue
-        spy_return = float(benchmark_end / benchmark_start - 1.0)
+        spy_return = float("nan")
+        if not inference:
+            benchmark_end = benchmark_prices[benchmark_ticker].iloc[end_index]
+            if pd.isna(benchmark_end):
+                continue
+            spy_return = float(benchmark_end / benchmark_start - 1.0)
         
         qqq_return: Optional[float] = None
-        if qqq_ticker in benchmark_prices.columns:
+        if not inference and qqq_ticker in benchmark_prices.columns:
             qqq_start = benchmark_prices[qqq_ticker].iloc[index]
             qqq_end = benchmark_prices[qqq_ticker].iloc[end_index]
             if pd.notna(qqq_start) and pd.notna(qqq_end) and qqq_start > 0:
@@ -228,11 +237,11 @@ def build_snapshots(
         for ticker_index, ticker in enumerate(prices.columns):
             close = prices[ticker]
             execution_price = close.iloc[index]
-            end_price = close.iloc[end_index]
+            end_price = np.nan if inference else close.iloc[end_index]
             corr_values = trailing_returns[ticker]
             
             if (
-                pd.isna(execution_price) or pd.isna(end_price) or execution_price <= 0
+                pd.isna(execution_price) or execution_price <= 0 or (not inference and pd.isna(end_price))
                 or corr_values.notna().sum() < minimum_correlation_observations
             ):
                 continue
@@ -255,16 +264,17 @@ def build_snapshots(
             node_features_arr = np.array([get_feat(name) for name in active_features], dtype=np.float32) * feature_scale
 
             stock_return = float(end_price / execution_price - 1.0)
-            if not np.isfinite(stock_return):
+            if not inference and not np.isfinite(stock_return):
                 continue
                 
             valid_tickers.append(str(ticker))
             valid_indices.append(ticker_index)
             features.append(node_features_arr)
             stock_forward_returns.append(stock_return)
-            volatility, drawdown = path_risk(close.iloc[index : end_index + 1].ffill().to_numpy())
-            forward_volatility.append(volatility)
-            forward_drawdown.append(drawdown)
+            if not inference:
+                volatility, drawdown = path_risk(close.iloc[index : end_index + 1].ffill().to_numpy())
+                forward_volatility.append(volatility)
+                forward_drawdown.append(drawdown)
             
             sector: Optional[str] = None
             if sectors is not None and ticker in sectors.columns and feature_date in sectors.index:
@@ -279,10 +289,13 @@ def build_snapshots(
         return_window = trailing_returns.iloc[:, valid_indices]
         correlations = return_window.corr(min_periods=minimum_correlation_observations).to_numpy()
         adjacency = correlation_adjacency(correlations, edges_per_node)
-        labels = make_labels(
-            profile["target"], np.asarray(stock_forward_returns), spy_return,
-            np.asarray(forward_volatility), np.asarray(forward_drawdown),
-        )
+        if inference:
+            labels = np.full(len(valid_tickers), np.nan, dtype=np.float32)
+        else:
+            labels = make_labels(
+                profile["target"], np.asarray(stock_forward_returns), spy_return,
+                np.asarray(forward_volatility), np.asarray(forward_drawdown),
+            )
         
         snapshots.append(
             Snapshot(

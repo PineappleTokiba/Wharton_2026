@@ -29,7 +29,8 @@ def predict_probabilities(
 
 def portfolio_weights(
     tickers: Sequence[str], probabilities: np.ndarray, sectors: Sequence[Optional[str]],
-    top_k: int = 10, max_position: float = 0.10, max_sector: float = 0.25
+    top_k: int = 10, max_position: float = 0.10, max_sector: float = 0.25,
+    required_tickers: Sequence[str] = (),
 ) -> Dict[str, float]:
     """Fill top_k equal slots from the best score down, respecting position and sector caps.
 
@@ -37,9 +38,17 @@ def portfolio_weights(
     caps diversify the portfolio instead of leaving it in cash. Weight stays in cash only if
     the caps make full investment impossible, such as top_k * max_position below 1.
     """
-    if len(tickers) == 0:
-        return {}
     ranked = np.argsort(-probabilities, kind="stable")
+    required = set(required_tickers)
+    missing = required.difference(tickers)
+    if missing:
+        raise ValueError(f"Required tickers missing from snapshot: {', '.join(sorted(missing))}.")
+    if len(required) > top_k:
+        raise ValueError("Required tickers exceed the portfolio size.")
+    if not len(tickers):
+        return {}
+    if required:
+        ranked = sorted(ranked, key=lambda index: tickers[index] not in required)
     target_weight = min(1.0 / min(top_k, len(ranked)), max_position)
     budget = target_weight * min(top_k, len(ranked))
     weights: Dict[str, float] = {}
@@ -54,6 +63,8 @@ def portfolio_weights(
         sector_key = sector if sector is not None else "__unknown__"
         sector_room = max_sector - sector_totals.get(sector_key, 0.0)
         weight = max(0.0, min(target_weight, sector_room, budget - invested))
+        if ticker in required and (weight <= 1e-9 or weight < target_weight - 1e-9):
+            raise ValueError(f"Required position for {ticker} exceeds the portfolio caps.")
         if weight > 1e-9:
             weights[ticker] = weight
             sector_totals[sector_key] = sector_totals.get(sector_key, 0.0) + weight
@@ -73,6 +84,7 @@ def portfolio_backtest(
     snapshots: Sequence[Snapshot], predictions: Sequence[np.ndarray], strategy: str,
     top_k: int = 10, max_position: float = 0.10, max_sector: float = 0.25, cost_rate: float = 0.001,
     prices: Optional[pd.DataFrame] = None, independent_cohorts: bool = False,
+    required_tickers: Sequence[str] = (),
 ) -> pd.DataFrame:
     """Backtest a strategy across snapshots.
 
@@ -86,7 +98,9 @@ def portfolio_backtest(
         if strategy == "equal_weight":
             weights = {ticker: 1.0 / len(snapshot.tickers) for ticker in snapshot.tickers}
         else:
-            weights = portfolio_weights(snapshot.tickers, scores, snapshot.sectors, top_k, max_position, max_sector)
+            weights = portfolio_weights(
+                snapshot.tickers, scores, snapshot.sectors, top_k, max_position, max_sector, required_tickers
+            )
 
         return_by_ticker = dict(zip(snapshot.tickers, snapshot.stock_returns))
         gross_return = sum(weight * float(return_by_ticker[ticker]) for ticker, weight in weights.items())
